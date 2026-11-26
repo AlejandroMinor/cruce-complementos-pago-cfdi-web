@@ -70,6 +70,8 @@ thead th { padding:10px 14px; font-size:11px; font-weight:600; letter-spacing:0.
 tbody td { padding:11px 14px; border-bottom:1px solid #EDF0F3; }
 tbody tr:last-child td { border-bottom:none; }
 tbody tr:hover { background:#FAFBFC; }
+tbody tr.row-error td { background:#FDF2F1; }
+tbody tr.row-error td:first-child { box-shadow: inset 3px 0 0 #B4483C; }
 
 td.num { font-family:'IBM Plex Mono',monospace; font-size:12px; }
 td.uuid { font:11px 'IBM Plex Mono',monospace; color:#8795A0; max-width:280px; overflow:hidden; text-overflow:ellipsis; }

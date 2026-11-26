@@ -31,6 +31,7 @@ function getXmlInfo(filename, xmlText) {
         tipo:    comprobante.getAttribute("TipoDeComprobante"),
         fecha:   comprobante.getAttribute("Fecha"),
         total:   Number(comprobante.getAttribute("Total")),
+        moneda:  comprobante.getAttribute("Moneda"),
         pagos:   [],
     };
 
@@ -41,6 +42,7 @@ function getXmlInfo(filename, xmlText) {
                 info.pagos.push({
                     uuid_rel:   docRel.getAttribute("IdDocumento")?.toUpperCase() ?? null,
                     imp_pagado: Number(docRel.getAttribute("ImpPagado")),
+                    moneda:     docRel.getAttribute("MonedaDR"),
                     fecha_pago: fechaPago,
                 });
             }
@@ -131,16 +133,26 @@ async function cruzar() {
         const pagosPorFactura = indexarPagos(await leerArchivos(filesComplementos), avisos);
 
         let rows = "";
-        let pagadas = 0, parciales = 0;
+        let pagadas = 0, parciales = 0, errores = 0;
         for (const [uuid, factura] of facturas) {
             const pagos = pagosPorFactura.get(uuid) ?? [];
             pagosPorFactura.delete(uuid);
 
             const pagado = pagos.reduce((suma, p) => suma + p.imp_pagado, 0);
+            const diferencia = pagado - factura.total;
             let badge;
+            let rowClass = "";
             if (!pagos.length) {
                 badge = '<span class="badge badge-err">✗ Sin pago</span>';
-            } else if (pagado >= factura.total - TOLERANCIA) {
+            } else if (pagos.some(p => p.moneda && factura.moneda && p.moneda !== factura.moneda)) {
+                badge = `<span class="badge badge-err" title="Factura en ${esc(factura.moneda)}, complemento en otra moneda">✗ Moneda distinta</span>`;
+                rowClass = "row-error";
+                errores++;
+            } else if (diferencia > TOLERANCIA) {
+                badge = `<span class="badge badge-err" title="Los complementos suman más que la factura">✗ Excede ${fmtMoneda.format(diferencia)}</span>`;
+                rowClass = "row-error";
+                errores++;
+            } else if (diferencia >= -TOLERANCIA) {
                 badge = '<span class="badge badge-ok">✓ Pagada</span>';
                 pagadas++;
             } else {
@@ -152,7 +164,7 @@ async function cruzar() {
             const ultimaFechaPago = pagos.map(p => p.fecha_pago).filter(Boolean).sort().at(-1);
 
             rows += `
-                <tr>
+                <tr class="${rowClass}">
                     <td class="col-estado">${badge}</td>
                     <td class="col-factura">${esc(factura.archivo)}</td>
                     <td class="col-complemento ${pagos.length ? "" : "sin-match"}">${archivosPago || "Sin complemento"}</td>
@@ -170,12 +182,13 @@ async function cruzar() {
                 <ul>${avisos.map(a => `<li>${esc(a)}</li>`).join("")}</ul>
             </div>` : "";
 
-        const sinPago = facturas.size - pagadas - parciales;
+        const sinPago = facturas.size - pagadas - parciales - errores;
         const summaryHtml = `
             <div class="summary">
                 <span class="pill">${facturas.size} facturas</span>
                 <span class="pill pill-ok">✓ ${pagadas} pagadas</span>
                 ${parciales ? `<span class="pill pill-warn">◐ ${parciales} parciales</span>` : ""}
+                ${errores ? `<span class="pill pill-err">✗ ${errores} con error</span>` : ""}
                 <span class="pill pill-err">✗ ${sinPago} sin pago</span>
             </div>`;
 
